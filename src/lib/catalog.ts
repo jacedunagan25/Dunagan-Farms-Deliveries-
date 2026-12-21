@@ -1,6 +1,8 @@
 import { sql } from "./db";
 
-export const CATEGORIES = ["Beef", "Pork", "Chicken", "Pet / Raw Dog Food"] as const;
+import { normalizeUnit, type SaleUnit } from "./units";
+
+export const CATEGORIES = ["Beef", "Pork", "Chicken", "Pet / Raw Dog Food", "Bulk Options"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export type MenuItem = {
@@ -10,6 +12,7 @@ export type MenuItem = {
   priceCents: number;
   available: boolean;
   sortOrder: number;
+  unit: SaleUnit;
 };
 
 export type Settings = {
@@ -25,6 +28,7 @@ type MenuRow = {
   price_cents: number;
   available: boolean;
   sort_order: number;
+  unit: string | null;
 };
 
 type SettingsRow = {
@@ -62,8 +66,8 @@ export async function getSettings(): Promise<Settings> {
 export async function getMenuItems(includeUnavailable = false): Promise<MenuItem[]> {
   const rows = await sql<MenuRow>(
     includeUnavailable
-      ? "select id, category, name, price_cents, available, sort_order from menu_items order by sort_order asc"
-      : "select id, category, name, price_cents, available, sort_order from menu_items where available = true order by sort_order asc",
+      ? "select id, category, name, price_cents, available, sort_order, unit from menu_items order by sort_order asc"
+      : "select id, category, name, price_cents, available, sort_order, unit from menu_items where available = true order by sort_order asc",
   );
   return rows.map((row) => ({
     id: row.id,
@@ -72,6 +76,7 @@ export async function getMenuItems(includeUnavailable = false): Promise<MenuItem
     priceCents: Number(row.price_cents),
     available: Boolean(row.available),
     sortOrder: Number(row.sort_order),
+    unit: normalizeUnit(row.unit),
   }));
 }
 

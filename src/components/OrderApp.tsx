@@ -4,12 +4,14 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { formatMoney } from "@/lib/money";
 import { US_STATES } from "@/lib/states";
+import { formatQuantity, formatUnitPrice, quantityNoun } from "@/lib/units";
 
 type MenuItem = {
   id: string;
   category: string;
   name: string;
   priceCents: number;
+  unit: string;
 };
 
 type Cycle = {
@@ -29,10 +31,10 @@ type Confirmation = {
   deliveryLabel: string;
   estimatedTotalCents: number;
   status?: string;
-  items: Array<{ name: string; pounds: number; priceCents: number; lineTotalCents: number }>;
+  items: Array<{ name: string; pounds: number; unit?: string; priceCents: number; lineTotalCents: number }>;
 };
 
-const CATEGORIES = ["Beef", "Pork", "Chicken", "Pet / Raw Dog Food"];
+const CATEGORIES = ["Beef", "Pork", "Chicken", "Pet / Raw Dog Food", "Bulk Options"];
 
 function countdownLabel(cutoffIso: string, now: number): string {
   const remaining = new Date(cutoffIso).getTime() - now;
@@ -56,6 +58,7 @@ export function OrderApp() {
     Pork: true,
     Chicken: true,
     "Pet / Raw Dog Food": true,
+    "Bulk Options": true,
   });
   const [activeCat, setActiveCat] = useState("Beef");
   const [now, setNow] = useState(Date.now());
@@ -179,8 +182,8 @@ export function OrderApp() {
               {confirmation.items.map((item) => (
                 <li key={item.name} className="flex justify-between gap-3 py-3">
                   <span>
-                    {item.pounds} lb {item.name}
-                    <span className="block text-sm text-[var(--muted)]">{formatMoney(item.priceCents)}/lb</span>
+                    {formatQuantity(item.pounds, item.unit)} {item.name}
+                    <span className="block text-sm text-[var(--muted)]">{formatUnitPrice(item.priceCents, item.unit)}</span>
                   </span>
                   <strong>{formatMoney(item.lineTotalCents)}</strong>
                 </li>
@@ -191,7 +194,8 @@ export function OrderApp() {
               <strong>{formatMoney(confirmation.estimatedTotalCents)}</strong>
             </div>
             <p className="mt-4 rounded-xl bg-[var(--sage-soft)] p-3 text-sm text-[var(--sage)]">
-              Payment is collected at delivery. Final total is based on exact package weights.
+              Payment is collected at delivery. Per-pound cuts are billed on exact package weights. Bulk Options are
+              flat bundle prices.
             </p>
             <button
               className="primary-btn mt-5"
@@ -225,7 +229,7 @@ export function OrderApp() {
                   </p>
                   <h2 className="serif text-2xl">Choose your cuts</h2>
                 </div>
-                <p className="text-sm text-[var(--muted)]">Whole pounds</p>
+                <p className="text-sm text-[var(--muted)]">Whole pounds or bundles</p>
               </div>
               <div className="cat-tabs mt-4">
                 {CATEGORIES.map((category) => (
@@ -253,26 +257,32 @@ export function OrderApp() {
                       <h3 className="serif text-xl">{category}</h3>
                       <span className="text-sm text-[var(--muted)]">{open ? "Hide" : "Show"}</span>
                     </button>
+                    {category === "Bulk Options" ? (
+                      <p className="mt-2 text-sm text-[var(--muted)]">
+                        Flat bundle prices. Any one bulk option meets the $85 minimum.
+                      </p>
+                    ) : null}
                     {open
                       ? items.map((item) => {
                           const pounds = qty[item.id] ?? 0;
+                          const unitLabel = quantityNoun(item.unit);
                           return (
                             <div className="item-row" key={item.id}>
                               <div>
                                 <div className="font-extrabold">{item.name}</div>
-                                <div className="text-sm text-[var(--muted)]">{formatMoney(item.priceCents)}/lb</div>
+                                <div className="text-sm text-[var(--muted)]">{formatUnitPrice(item.priceCents, item.unit)}</div>
                                 {pounds > 0 ? (
                                   <div className="text-sm font-bold text-[var(--barn)]">
-                                    Line total {formatMoney(item.priceCents * pounds)}
+                                    {formatQuantity(pounds, item.unit)} · Line total {formatMoney(item.priceCents * pounds)}
                                   </div>
                                 ) : null}
                               </div>
                               <div className="flex items-center justify-between gap-3 sm:justify-end">
-                                <div className="stepper" aria-label={`${item.name} pounds`}>
+                                <div className="stepper" aria-label={`${item.name} ${unitLabel}`}>
                                   <button
                                     className="step-btn"
                                     type="button"
-                                    aria-label={`Remove one pound of ${item.name}`}
+                                    aria-label={`Remove one ${item.unit === "each" ? "bundle" : "pound"} of ${item.name}`}
                                     disabled={pounds === 0}
                                     onClick={() => setPounds(item.id, pounds - 1)}
                                   >
@@ -282,7 +292,7 @@ export function OrderApp() {
                                   <button
                                     className="step-btn"
                                     type="button"
-                                    aria-label={`Add one pound of ${item.name}`}
+                                    aria-label={`Add one ${item.unit === "each" ? "bundle" : "pound"} of ${item.name}`}
                                     onClick={() => setPounds(item.id, pounds + 1)}
                                   >
                                     +
@@ -297,7 +307,8 @@ export function OrderApp() {
                 );
               })}
               <p className="mt-4 text-sm text-[var(--muted)]">
-                Payment is collected at delivery. Final total is based on exact package weights.
+                Payment is collected at delivery. Per-pound cuts are billed on exact package weights. Bulk Options are
+                flat bundle prices.
               </p>
             </section>
 

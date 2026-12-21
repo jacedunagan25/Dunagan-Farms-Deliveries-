@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     }
 
     if (Array.isArray(record.items)) {
-      if (record.items.length > 40) {
+      if (record.items.length > 50) {
         return json({ error: "Too many menu updates." }, 400);
       }
       for (const raw of record.items) {
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
         }
         if (typeof item.priceCents === "number") {
           if (!Number.isInteger(item.priceCents) || item.priceCents < 1 || item.priceCents > 99999) {
-            return json({ error: "Prices must be between $0.01 and $999.99 per lb." }, 400);
+            return json({ error: "Prices must be between $0.01 and $999.99." }, 400);
           }
           await sql("update menu_items set price_cents = $1 where id = $2", [item.priceCents, id]);
         }

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { asDateString, getMenuItems, getSettings, type MenuItem } from "./catalog";
 import { sql, withTransaction } from "./db";
 import { cutoffInstant, formatLongDate, openDeliveryDate } from "./schedule";
+import { formatQuantity, normalizeUnit, type SaleUnit } from "./units";
 
 export type OrderLineInput = {
   itemId: string;
@@ -28,7 +29,7 @@ export type PublicCycle = {
   minimumOrders: number;
   confirmed: boolean;
   orderMinimumCents: number;
-  menu: Array<Pick<MenuItem, "id" | "category" | "name" | "priceCents">>;
+  menu: Array<Pick<MenuItem, "id" | "category" | "name" | "priceCents" | "unit">>;
 };
 
 export const ORDER_STATUSES = ["pending_review", "needs_swap", "confirmed", "cancelled"] as const;
@@ -58,6 +59,7 @@ export type PlacedOrder = {
   items: Array<{
     name: string;
     pounds: number;
+    unit: SaleUnit;
     priceCents: number;
     lineTotalCents: number;
   }>;
@@ -99,24 +101,24 @@ export function parseCustomer(body: Record<string, unknown>): { customer?: Custo
 
 export function parseLines(body: Record<string, unknown>): { lines?: OrderLineInput[]; error?: string } {
   if (!Array.isArray(body.items)) return { error: "Please choose at least one item." };
-  if (body.items.length > 40) return { error: "Too many items in this order." };
+  if (body.items.length > 50) return { error: "Too many items in this order." };
   const lines: OrderLineInput[] = [];
   const seen = new Set<string>();
   for (const raw of body.items) {
-    if (!raw || typeof raw !== "object") return { error: "Each item needs a pound quantity." };
+    if (!raw || typeof raw !== "object") return { error: "Each item needs a quantity." };
     const item = raw as Record<string, unknown>;
     const itemId = typeof item.itemId === "string" ? item.itemId.trim() : "";
     const pounds = typeof item.pounds === "number" ? item.pounds : Number(item.pounds);
     if (!itemId) return { error: "Each item needs a valid cut." };
     if (!Number.isInteger(pounds) || pounds < 0 || pounds > 99) {
-      return { error: "Quantities must be whole pounds from 0 to 99." };
+      return { error: "Quantities must be whole numbers from 0 to 99." };
     }
     if (pounds === 0) continue;
     if (seen.has(itemId)) return { error: "Each cut can only appear once." };
     seen.add(itemId);
     lines.push({ itemId, pounds });
   }
-  if (lines.length === 0) return { error: "Please add at least one pound of meat." };
+  if (lines.length === 0) return { error: "Please add at least one item." };
   return { lines };
 }
 
@@ -133,6 +135,7 @@ export async function getPublicCycle(now = new Date()): Promise<PublicCycle> {
     category: item.category,
     name: item.name,
     priceCents: item.priceCents,
+    unit: item.unit,
   }));
   const cutoff = cutoffInstant(deliveryDate);
   return {
@@ -181,6 +184,7 @@ export async function placeOrder(
     priced.push({
       name: item.name,
       pounds: line.pounds,
+      unit: item.unit,
       priceCents: item.priceCents,
       lineTotalCents: lineTotal,
     });
@@ -229,8 +233,8 @@ export async function placeOrder(
       const item = byId.get(line.itemId)!;
       await query(
         `insert into order_items (
-          id, order_id, item_id, item_name, category, price_cents, pounds, line_total_cents
-        ) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          id, order_id, item_id, item_name, category, price_cents, pounds, line_total_cents, unit
+        ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [
           randomBytes(16).toString("hex"),
           orderId,
@@ -240,6 +244,7 @@ export async function placeOrder(
           item.priceCents,
           line.pounds,
           item.priceCents * line.pounds,
+          item.unit,
         ],
       );
     }
@@ -279,6 +284,7 @@ export type AdminOrder = {
     name: string;
     category: string;
     pounds: number;
+    unit: SaleUnit;
     priceCents: number;
     lineTotalCents: number;
   }>;
@@ -308,6 +314,7 @@ type ItemRow = {
   item_name: string;
   category: string;
   pounds: number;
+  unit: string | null;
   price_cents: number;
   line_total_cents: number;
 };
@@ -321,7 +328,7 @@ export async function listOrdersForDate(deliveryDate: string): Promise<AdminOrde
   );
   if (orders.length === 0) return [];
   const items = await sql<ItemRow>(
-    `select oi.order_id, oi.item_id, oi.item_name, oi.category, oi.pounds, oi.price_cents, oi.line_total_cents
+    `select oi.order_id, oi.item_id, oi.item_name, oi.category, oi.pounds, oi.unit, oi.price_cents, oi.line_total_cents
      from order_items oi
      join orders o on o.id = oi.order_id
      where o.delivery_date = $1
@@ -336,6 +343,7 @@ export async function listOrdersForDate(deliveryDate: string): Promise<AdminOrde
       name: item.item_name,
       category: item.category,
       pounds: Number(item.pounds),
+      unit: normalizeUnit(item.unit),
       priceCents: Number(item.price_cents),
       lineTotalCents: Number(item.line_total_cents),
     });
@@ -383,7 +391,7 @@ export async function updateOrder(
   const menu = await getMenuItems(true);
   const byId = new Map(menu.map((item) => [item.id, item]));
   const currentItems = await sql<ItemRow>(
-    `select order_id, item_id, item_name, category, pounds, price_cents, line_total_cents
+    `select order_id, item_id, item_name, category, pounds, unit, price_cents, line_total_cents
      from order_items where order_id = $1`,
     [orderId],
   );
@@ -396,6 +404,7 @@ export async function updateOrder(
         category: string;
         priceCents: number;
         pounds: number;
+        unit: SaleUnit;
         lineTotalCents: number;
       }>
     | undefined;
@@ -413,6 +422,7 @@ export async function updateOrder(
       const priceCents = previous ? Number(previous.price_cents) : menuItem!.priceCents;
       const name = previous ? previous.item_name : menuItem!.name;
       const category = previous ? previous.category : menuItem!.category;
+      const unit = previous ? normalizeUnit(previous.unit) : menuItem!.unit;
       const lineTotalCents = priceCents * line.pounds;
       total += lineTotalCents;
       nextItems.push({
@@ -421,6 +431,7 @@ export async function updateOrder(
         category,
         priceCents,
         pounds: line.pounds,
+        unit,
         lineTotalCents,
       });
     }
@@ -429,8 +440,8 @@ export async function updateOrder(
       for (const item of nextItems!) {
         await query(
           `insert into order_items (
-            id, order_id, item_id, item_name, category, price_cents, pounds, line_total_cents
-          ) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+            id, order_id, item_id, item_name, category, price_cents, pounds, line_total_cents, unit
+          ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [
             randomBytes(16).toString("hex"),
             orderId,
@@ -440,6 +451,7 @@ export async function updateOrder(
             item.priceCents,
             item.pounds,
             item.lineTotalCents,
+            item.unit,
           ],
         );
       }
@@ -454,6 +466,10 @@ export async function updateOrder(
     await sql("update orders set admin_note = $1 where id = $2", [patch.adminNote.slice(0, 1000), orderId]);
   }
   return { ok: true };
+}
+
+export function formatOrderItem(item: { name: string; pounds: number; unit?: string | null }): string {
+  return `${formatQuantity(item.pounds, item.unit)} ${item.name}`;
 }
 
 export function csvEscape(value: string): string {

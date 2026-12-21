@@ -1,5 +1,5 @@
 import { requestIsAdmin } from "@/lib/admin-auth";
-import { csvEscape, listOrdersForDate } from "@/lib/orders";
+import { csvEscape, formatOrderItem, listOrdersForDate } from "@/lib/orders";
 import { isThursday, parseYmd } from "@/lib/schedule";
 import { NO_STORE } from "@/lib/http";
 
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
       order.notes,
       order.status,
       order.adminNote,
-      order.items.map((item) => `${item.pounds} lb ${item.name}`).join("; "),
+      order.items.map((item) => formatOrderItem(item)).join("; "),
       (order.estimatedTotalCents / 100).toFixed(2),
       order.createdAt,
     ]

@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   };
   const packingMap = new Map<
     string,
-    { itemId: string; name: string; category: string; pounds: number; orderCount: number }
+    { itemId: string; name: string; category: string; pounds: number; unit: string; orderCount: number }
   >();
   for (const order of activeOrders) {
     for (const item of order.items) {
@@ -44,6 +44,7 @@ export async function GET(request: Request) {
         name: item.name,
         category: item.category,
         pounds: 0,
+        unit: item.unit,
         orderCount: 0,
       };
       current.pounds += item.pounds;

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatMoney } from "@/lib/money";
+import { formatQuantity, formatUnitPrice } from "@/lib/units";
 
 type MenuItem = {
   id: string;
@@ -9,6 +10,7 @@ type MenuItem = {
   name: string;
   priceCents: number;
   available: boolean;
+  unit: string;
 };
 
 type OrderStatus = "pending_review" | "needs_swap" | "confirmed" | "cancelled";
@@ -18,6 +20,7 @@ type OrderItem = {
   name: string;
   category: string;
   pounds: number;
+  unit: string;
   priceCents: number;
   lineTotalCents: number;
 };
@@ -51,7 +54,7 @@ type Overview = {
   anchorDeliveryDate: string;
   cycleDates: string[];
   orders: Order[];
-  packingList: Array<{ itemId: string; name: string; category: string; pounds: number; orderCount: number }>;
+  packingList: Array<{ itemId: string; name: string; category: string; pounds: number; unit: string; orderCount: number }>;
   menu: MenuItem[];
 };
 
@@ -275,7 +278,7 @@ export function AdminDashboard() {
                         <thead>
                           <tr>
                             <th>Cut</th>
-                            <th>Pounds</th>
+                            <th>Quantity</th>
                             <th>Orders</th>
                           </tr>
                         </thead>
@@ -283,7 +286,7 @@ export function AdminDashboard() {
                           {rows.map((row) => (
                             <tr key={row.itemId}>
                               <td>{row.name}</td>
-                              <td>{row.pounds} lb</td>
+                              <td>{formatQuantity(row.pounds, row.unit)}</td>
                               <td>{row.orderCount}</td>
                             </tr>
                           ))}
@@ -313,7 +316,7 @@ export function AdminDashboard() {
                         <div className="text-sm text-[var(--muted)]">{item.category}</div>
                       </div>
                       <label className="field">
-                        <span>$ / lb</span>
+                        <span>{item.unit === "each" ? "$ each" : "$ / lb"}</span>
                         <input
                           inputMode="decimal"
                           value={(item.priceCents / 100).toFixed(2)}
@@ -394,6 +397,7 @@ function OrderCard({
           itemId,
           name: existing?.name ?? menuItem?.name ?? itemId,
           pounds,
+          unit: existing?.unit ?? menuItem?.unit ?? "lb",
           priceCents,
           lineTotalCents: priceCents * pounds,
         };
@@ -445,7 +449,7 @@ function OrderCard({
         <ul className="mt-3 text-sm">
           {order.items.map((item) => (
             <li key={item.itemId}>
-              {item.pounds} lb {item.name} · {formatMoney(item.lineTotalCents)}
+              {formatQuantity(item.pounds, item.unit)} {item.name} · {formatMoney(item.lineTotalCents)}
             </li>
           ))}
         </ul>
@@ -455,7 +459,9 @@ function OrderCard({
             <div key={item.itemId} className="flex items-center justify-between gap-3 rounded-xl bg-[#f6eee3] px-3 py-2">
               <div>
                 <div className="font-bold">{item.name}</div>
-                <div className="text-sm text-[var(--muted)]">{formatMoney(item.lineTotalCents)}</div>
+                <div className="text-sm text-[var(--muted)]">
+                  {formatQuantity(item.pounds, item.unit)} · {formatMoney(item.lineTotalCents)}
+                </div>
               </div>
               <div className="stepper">
                 <button
@@ -480,7 +486,7 @@ function OrderCard({
             <select className="rounded-xl border border-[var(--line)] bg-white px-3 py-2" value={swapId} onChange={(event) => setSwapId(event.target.value)}>
               {menu.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.name} · {formatMoney(item.priceCents)}/lb
+                  {item.name} · {formatUnitPrice(item.priceCents, item.unit)}
                 </option>
               ))}
             </select>
