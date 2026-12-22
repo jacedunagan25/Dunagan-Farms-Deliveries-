@@ -43,3 +43,6 @@ next-env.d.ts
 # local database and local-only admin token
 .pglite/
 .local-admin-token
+
+# nested local clone of this same repository
+/repos/
