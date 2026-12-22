@@ -208,6 +208,7 @@ export function OrderApp() {
               Place another order
             </button>
           </section>
+          <p className="mt-4 text-center text-xs text-[var(--muted)]">v2026-12-21b</p>
         </div>
       </main>
     );
@@ -423,12 +424,13 @@ export function OrderApp() {
         ) : (
           <p className="card p-4">Loading this Thursday’s order sheet…</p>
         )}
-        <p className="pb-24 text-center text-sm text-[var(--muted)]">
+        <p className="text-center text-sm text-[var(--muted)]">
           Dunagan-Farms Meat Market & Mercantile · Guthrie, OK ·{" "}
           <Link className="underline" href="/admin">
             Owner login
           </Link>
         </p>
+        <p className="pb-24 text-center text-xs text-[var(--muted)]">v2026-12-21b</p>
       </div>
 
       {cycle ? (
